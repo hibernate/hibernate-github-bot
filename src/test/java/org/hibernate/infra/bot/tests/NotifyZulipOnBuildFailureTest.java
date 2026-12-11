@@ -10,14 +10,9 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
 import org.hibernate.infra.bot.util.WorkflowJobAnnotations;
 import org.hibernate.infra.bot.zulip.ZulipClient;
@@ -31,7 +26,6 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.vertx.core.json.JsonObject;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
-import org.kohsuke.github.GHArtifact;
 import org.kohsuke.github.GHEvent;
 import org.kohsuke.github.GHRepository;
 import org.kohsuke.github.GHWorkflowJob;
@@ -39,7 +33,6 @@ import org.kohsuke.github.GHWorkflowRun;
 import org.kohsuke.github.GHWorkflowRunQueryBuilder;
 import org.kohsuke.github.PagedIterable;
 import org.kohsuke.github.PagedIterator;
-import org.kohsuke.github.function.InputStreamFunction;
 import org.mockito.Answers;
 
 @QuarkusTest
@@ -85,31 +78,16 @@ public class NotifyZulipOnBuildFailureTest {
 
 	@ParameterizedTest
 	@CsvSource({
-			"hibernate/hibernate-orm, hibernate-orm-dev",
-			"another-owner/hibernate-orm, hibernate-infra",
-			", hibernate-infra"
+			"publish-request-handler.yml, Release · hibernate/hibernate-orm · request 8474661855, hibernate-orm-dev",
+			"publish-request-handler.yml, Publishing request, hibernate-infra",
+			"other.yml, Release · hibernate/hibernate-orm · request 8474661855, hibernate-infra"
 	})
-	void centralDeploymentFailure_routesByPublishingMetadata(String project, String channel) throws IOException {
+	void centralDeploymentFailure_routesByPublishingRun(String workflow, String title, String channel) throws IOException {
 		var payload = new JsonObject( workflowRunFailurePayload( ".github", "Publish request", "deployment_status" ) );
-		payload.getJsonObject( "workflow_run" ).put( "path", ".github/workflows/publish-request-handler.yml" );
-		given().github( mocks -> {
-			var run = mocks.ghObject( GHWorkflowRun.class, 14112498346L );
-			List<GHArtifact> artifacts = List.of();
-			if ( project != null ) {
-				var bytes = new ByteArrayOutputStream();
-				try ( var zip = new ZipOutputStream( bytes ) ) {
-					zip.putNextEntry( new ZipEntry( "publishing-request.json" ) );
-					zip.write( new JsonObject().put( "repository", project ).encode().getBytes( StandardCharsets.UTF_8 ) );
-				}
-				var artifact = mock( GHArtifact.class );
-				when( artifact.getName() ).thenReturn( "publishing-request-metadata" );
-				when( artifact.download( any() ) ).thenAnswer( invocation -> invocation
-						.<InputStreamFunction<String>>getArgument( 0 ).apply( new ByteArrayInputStream( bytes.toByteArray() ) ) );
-				artifacts = List.of( artifact );
-			}
-			var page = PullRequestMockHelper.mockPagedIterable( artifacts );
-			when( run.listArtifacts() ).thenReturn( page );
-		} ).when()
+		payload.getJsonObject( "workflow_run" )
+				.put( "path", ".github/workflows/" + workflow )
+				.put( "display_title", title );
+		given().when()
 				.payloadFromString( payload.encode() )
 				.event( GHEvent.WORKFLOW_RUN )
 				.then()
