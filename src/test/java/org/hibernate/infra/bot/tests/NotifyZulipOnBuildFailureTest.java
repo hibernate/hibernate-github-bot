@@ -18,10 +18,13 @@ import org.hibernate.infra.bot.util.WorkflowJobAnnotations;
 import org.hibernate.infra.bot.zulip.ZulipClient;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import io.quarkiverse.githubapp.testing.GitHubAppTest;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
+import io.vertx.core.json.JsonObject;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.kohsuke.github.GHEvent;
 import org.kohsuke.github.GHRepository;
@@ -44,6 +47,34 @@ public class NotifyZulipOnBuildFailureTest {
 
 	@InjectMock
 	WorkflowJobAnnotations workflowJobAnnotationsMock;
+
+	@ParameterizedTest
+	@CsvSource({ "Bot, User, true", "User, Bot, false", ", Bot, false" })
+	void dispatchFailure_usesOriginalActor(String actorType, String triggeringActorType, boolean notify) throws IOException {
+		var payload = new JsonObject( workflowRunFailurePayload( "hibernate-orm", "Nightly", "workflow_dispatch" ) );
+		var run = payload.getJsonObject( "workflow_run" );
+		run.put( "head_branch", "8.0" );
+		if ( actorType != null ) {
+			run.put( "actor", new JsonObject().put( "type", actorType ) );
+		}
+		run.put( "triggering_actor", new JsonObject().put( "type", triggeringActorType ) );
+		given()
+				.github( mocks -> mocks.configFile( "hibernate-github-bot.yml" )
+						.fromString( "features: [ NOTIFY_ZULIP_ON_BUILD_FAILURE ]" ) )
+				.when()
+				.payloadFromString( payload.encode() )
+				.event( GHEvent.WORKFLOW_RUN )
+				.then()
+				.github( mocks -> {
+					if ( notify ) {
+						verify( zulipClientMock ).sendMessage( "stream", "hibernate-orm-dev", "GitHub workflow failures",
+								"**[Nightly](https://github.com/hibernate/hibernate-orm/actions/runs/14112498346)** failed on `8.0` in hibernate/hibernate-orm." );
+					}
+					else {
+						verifyNoInteractions( zulipClientMock );
+					}
+				} );
+	}
 
 	@Test
 	void scheduleFailure_notifiesZulip() throws IOException {

@@ -16,6 +16,7 @@ import org.hibernate.infra.bot.util.WorkflowJobAnnotations;
 import org.hibernate.infra.bot.zulip.ZulipClient;
 
 import io.quarkiverse.githubapp.ConfigFile;
+import io.quarkiverse.githubapp.GitHubEvent;
 import io.quarkiverse.githubapp.event.WorkflowRun;
 import io.quarkus.logging.Log;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
@@ -45,7 +46,7 @@ public class NotifyZulipOnBuildFailure {
 	@RestClient
 	ZulipClient zulipClient;
 
-	void workflowRunCompleted(@WorkflowRun.Completed GHEventPayload.WorkflowRun payload,
+	void workflowRunCompleted(@WorkflowRun.Completed GHEventPayload.WorkflowRun payload, GitHubEvent gitHubEvent,
 			@ConfigFile("hibernate-github-bot.yml") RepositoryConfig repositoryConfig) throws IOException {
 		if ( !Feature.NOTIFY_ZULIP_ON_BUILD_FAILURE.isEnabled( repositoryConfig ) ) {
 			return;
@@ -58,7 +59,8 @@ public class NotifyZulipOnBuildFailure {
 		}
 
 		GHEvent event = workflowRun.getEvent();
-		if ( event != GHEvent.SCHEDULE && event != GHEvent.WORKFLOW_RUN ) {
+		if ( event != GHEvent.SCHEDULE && event != GHEvent.WORKFLOW_RUN
+				&& !( event == GHEvent.WORKFLOW_DISPATCH && dispatchedByBot( gitHubEvent ) ) ) {
 			return;
 		}
 
@@ -90,6 +92,12 @@ public class NotifyZulipOnBuildFailure {
 			Log.errorf( e, "Failed to send Zulip notification for %s workflow run %s",
 					repoFullName, workflowRun.getHtmlUrl() );
 		}
+	}
+
+	// The original actor identifies who dispatched the run, including on subsequent reruns.
+	private static boolean dispatchedByBot(GitHubEvent event) {
+		var actor = event.getParsedPayload().getJsonObject( "workflow_run" ).getJsonObject( "actor" );
+		return actor != null && "Bot".equals( actor.getString( "type" ) );
 	}
 
 	private void appendFailingJobs(StringBuilder message, GHWorkflowRun workflowRun, GHRepository repository) {
