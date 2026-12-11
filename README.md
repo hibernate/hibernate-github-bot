@@ -33,6 +33,13 @@ links to JIRA tickets will be appended at the bottom of the PR body.
 Optionally, the bot can be configured to automatically create a GitHub check listing Develocity build scans
 for every commit that has completed checks related to CI (GitHub Actions or Jenkins).
 
+### Zulip workflow failure notifications
+
+The bot sends failed workflow runs to Zulip, excluding pushes, pull request events, and manual dispatches by human users.
+For publishing requests in `hibernate/.github`, the workflow includes the target repository in its run title.
+The bot sends the notification to that project's mapped channel, falling back to `hibernate-infra` when it cannot identify a mapped project.
+An explicitly configured Zulip channel takes precedence.
+
 ### License agreement check
 
 Optionally, the bot can be configured to check that the pull request body includes the license agreement text from the template. 
