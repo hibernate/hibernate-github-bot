@@ -2,6 +2,7 @@ package org.hibernate.infra.bot;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -53,6 +54,12 @@ public class CheckPullRequestContributionRules {
 			This pull request does not follow the contribution rules. Could you have a look?
 			""";
 	private static final String COMMENT_FOOTER = "\n\n› This message was automatically generated.";
+
+	private static final Object[] COMMENT_LOCKS = new Object[1024];
+
+	static {
+		Arrays.setAll( COMMENT_LOCKS, ignored -> new Object() );
+	}
 
 	@Inject
 	DeploymentConfig deploymentConfig;
@@ -122,6 +129,16 @@ public class CheckPullRequestContributionRules {
 			outputs.add( PullRequestCheck.run( context, check ) );
 		}
 
+		// Webhook deliveries for the same PR can carry different GHPullRequest instances.
+		// Keep the lookup and write together so the next delivery sees the created comment.
+		Object lock = COMMENT_LOCKS[Math.floorMod( pullRequest.getId(), COMMENT_LOCKS.length )];
+		synchronized ( lock ) {
+			writeContributionRulesComment( pullRequest, outputs );
+		}
+	}
+
+	private void writeContributionRulesComment(GHPullRequest pullRequest, List<PullRequestCheckRunOutput> outputs)
+			throws IOException {
 		boolean hasNothingToComment = outputs.stream().noneMatch( PullRequestCheckRunOutput::hasSomethingToComment );
 		GHIssueComment existingComment = findExistingComment( pullRequest );
 		// Avoid creating noisy comments for no reason, in particular if checks passed
