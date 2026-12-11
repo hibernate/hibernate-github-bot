@@ -1,12 +1,11 @@
 package org.hibernate.infra.bot;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.zip.ZipInputStream;
+import java.util.regex.Pattern;
 
 import jakarta.inject.Inject;
 
@@ -21,9 +20,7 @@ import io.quarkiverse.githubapp.ConfigFile;
 import io.quarkiverse.githubapp.GitHubEvent;
 import io.quarkiverse.githubapp.event.WorkflowRun;
 import io.quarkus.logging.Log;
-import io.vertx.core.json.JsonObject;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
-import org.kohsuke.github.GHArtifact;
 import org.kohsuke.github.GHEvent;
 import org.kohsuke.github.GHEventPayload;
 import org.kohsuke.github.GHRepository;
@@ -34,6 +31,8 @@ public class NotifyZulipOnBuildFailure {
 
 	private static final String DEFAULT_TOPIC = "GitHub workflow failures";
 	private static final String DEFAULT_CHANNEL = "hibernate-infra";
+	// publish-request-handler.yml sets run-name from the deployment payload.
+	private static final Pattern PUBLISH_REQUEST_TITLE = Pattern.compile( "[^·]+ · hibernate/([^ /]+) · request [0-9]+" );
 	private static final Map<String, String> REPO_TO_CHANNEL = Map.of(
 			"hibernate-orm", "hibernate-orm-dev",
 			"hibernate-search", "hibernate-search-dev",
@@ -181,37 +180,16 @@ public class NotifyZulipOnBuildFailure {
 				&& workflowName.toLowerCase( Locale.ROOT ).endsWith( "ci reporting" ) ) {
 			return DEFAULT_CHANNEL;
 		}
+		String repoName = repository.getName();
 		if ( "hibernate/.github".equals( repository.getFullName() )
-				&& ".github/workflows/publish-request-handler.yml".equals( workflowPath ) ) {
-			return publishingChannel( workflowRun );
-		}
-		return REPO_TO_CHANNEL.getOrDefault( repository.getName(), DEFAULT_CHANNEL );
-	}
-
-	private String publishingChannel(GHWorkflowRun run) {
-		try {
-			for ( GHArtifact artifact : run.listArtifacts() ) {
-				if ( "publishing-request-metadata".equals( artifact.getName() ) ) {
-					String project = artifact.download( stream -> {
-						try ( var zip = new ZipInputStream( stream ) ) {
-							var file = zip.getNextEntry();
-							if ( file == null || !"publishing-request.json".equals( file.getName() ) ) {
-								throw new IOException( "Missing publishing-request.json" );
-							}
-							return new JsonObject( new String( zip.readNBytes( 4096 ), StandardCharsets.UTF_8 ) )
-									.getString( "repository" );
-						}
-					} );
-					if ( project != null && project.startsWith( "hibernate/" ) ) {
-						return REPO_TO_CHANNEL.getOrDefault( project.substring( "hibernate/".length() ), DEFAULT_CHANNEL );
-					}
-				}
+				&& ".github/workflows/publish-request-handler.yml".equals( workflowPath )
+				&& workflowRun.getDisplayTitle() != null ) {
+			var match = PUBLISH_REQUEST_TITLE.matcher( workflowRun.getDisplayTitle() );
+			if ( match.matches() ) {
+				repoName = match.group( 1 );
 			}
 		}
-		catch (IOException | RuntimeException e) {
-			Log.warnf( e, "Could not read publishing metadata for workflow run %d", run.getId() );
-		}
-		return DEFAULT_CHANNEL;
+		return REPO_TO_CHANNEL.getOrDefault( repoName, DEFAULT_CHANNEL );
 	}
 
 	private String resolveTopic(RepositoryConfig repositoryConfig) {
