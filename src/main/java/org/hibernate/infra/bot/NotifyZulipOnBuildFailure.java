@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 import jakarta.inject.Inject;
 
@@ -30,6 +31,8 @@ public class NotifyZulipOnBuildFailure {
 
 	private static final String DEFAULT_TOPIC = "GitHub workflow failures";
 	private static final String DEFAULT_CHANNEL = "hibernate-infra";
+	// publish-request-handler.yml sets run-name from the deployment payload.
+	private static final Pattern PUBLISH_REQUEST_TITLE = Pattern.compile( "[^·]+ · hibernate/([^ /]+) · request [0-9]+" );
 	private static final Map<String, String> REPO_TO_CHANNEL = Map.of(
 			"hibernate-orm", "hibernate-orm-dev",
 			"hibernate-search", "hibernate-search-dev",
@@ -58,16 +61,17 @@ public class NotifyZulipOnBuildFailure {
 			return;
 		}
 
-		GHEvent event = workflowRun.getEvent();
-		if ( event != GHEvent.SCHEDULE && event != GHEvent.WORKFLOW_RUN
-				&& !( event == GHEvent.WORKFLOW_DISPATCH && dispatchedByBot( gitHubEvent ) ) ) {
+		// GHEvent does not distinguish pull_request_target from other unknown Actions triggers.
+		var runMetadata = gitHubEvent.getParsedPayload().getJsonObject( "workflow_run" );
+		String event = runMetadata.getString( "event", "" );
+		if ( event.equals( "push" ) || event.startsWith( "pull_request" )
+				|| ( event.equals( "workflow_dispatch" ) && !dispatchedByBot( gitHubEvent ) ) ) {
 			return;
 		}
 
 		GHRepository repository = payload.getRepository();
 		String repoFullName = repository.getFullName();
-		String repoName = repository.getName();
-		String channel = resolveChannel( repositoryConfig, repoName, workflowRun.getName() );
+		String channel = resolveChannel( repositoryConfig, repository, workflowRun, runMetadata.getString( "path" ) );
 		String topic = resolveTopic( repositoryConfig );
 		String branch = resolveBranch( workflowRun, repository );
 		StringBuilder message = new StringBuilder(
@@ -165,14 +169,25 @@ public class NotifyZulipOnBuildFailure {
 		return workflowRun.getHeadBranch();
 	}
 
-	private String resolveChannel(RepositoryConfig repositoryConfig, String repoName, String workflowName) {
+	private String resolveChannel(RepositoryConfig repositoryConfig, GHRepository repository, GHWorkflowRun workflowRun,
+			String workflowPath) {
 		if ( repositoryConfig != null && repositoryConfig.zulipNotification != null
 				&& repositoryConfig.zulipNotification.channel.isPresent() ) {
 			return repositoryConfig.zulipNotification.channel.get();
 		}
+		String workflowName = workflowRun.getName();
 		if ( workflowName != null
 				&& workflowName.toLowerCase( Locale.ROOT ).endsWith( "ci reporting" ) ) {
 			return DEFAULT_CHANNEL;
+		}
+		String repoName = repository.getName();
+		if ( "hibernate/.github".equals( repository.getFullName() )
+				&& ".github/workflows/publish-request-handler.yml".equals( workflowPath )
+				&& workflowRun.getDisplayTitle() != null ) {
+			var match = PUBLISH_REQUEST_TITLE.matcher( workflowRun.getDisplayTitle() );
+			if ( match.matches() ) {
+				repoName = match.group( 1 );
+			}
 		}
 		return REPO_TO_CHANNEL.getOrDefault( repoName, DEFAULT_CHANNEL );
 	}

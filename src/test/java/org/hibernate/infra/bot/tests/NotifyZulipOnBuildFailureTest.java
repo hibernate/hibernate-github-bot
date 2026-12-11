@@ -76,6 +76,25 @@ public class NotifyZulipOnBuildFailureTest {
 				} );
 	}
 
+	@ParameterizedTest
+	@CsvSource({
+			"publish-request-handler.yml, Release · hibernate/hibernate-orm · request 8474661855, hibernate-orm-dev",
+			"publish-request-handler.yml, Publishing request, hibernate-infra",
+			"other.yml, Release · hibernate/hibernate-orm · request 8474661855, hibernate-infra"
+	})
+	void centralDeploymentFailure_routesByPublishingRun(String workflow, String title, String channel) throws IOException {
+		var payload = new JsonObject( workflowRunFailurePayload( ".github", "Publish request", "deployment_status" ) );
+		payload.getJsonObject( "workflow_run" )
+				.put( "path", ".github/workflows/" + workflow )
+				.put( "display_title", title );
+		given().when()
+				.payloadFromString( payload.encode() )
+				.event( GHEvent.WORKFLOW_RUN )
+				.then()
+				.github( mocks -> verify( zulipClientMock ).sendMessage(
+						eq( "stream" ), eq( channel ), eq( "GitHub workflow failures" ), any() ) );
+	}
+
 	@Test
 	void scheduleFailure_notifiesZulip() throws IOException {
 		given()
