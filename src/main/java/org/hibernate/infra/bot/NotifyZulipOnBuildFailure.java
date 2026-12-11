@@ -61,17 +61,18 @@ public class NotifyZulipOnBuildFailure {
 			return;
 		}
 
-		// GHEvent does not distinguish pull_request_target from other unknown Actions triggers.
-		var runMetadata = gitHubEvent.getParsedPayload().getJsonObject( "workflow_run" );
-		String event = runMetadata.getString( "event", "" );
-		if ( event.equals( "push" ) || event.startsWith( "pull_request" )
-				|| ( event.equals( "workflow_dispatch" ) && !dispatchedByBot( gitHubEvent ) ) ) {
+		GHEvent event = workflowRun.getEvent();
+		if ( event == GHEvent.PUSH || event == GHEvent.PULL_REQUEST
+				|| event == GHEvent.PULL_REQUEST_REVIEW || event == GHEvent.PULL_REQUEST_REVIEW_COMMENT
+				|| event == GHEvent.PULL_REQUEST_REVIEW_THREAD
+				|| ( event == GHEvent.WORKFLOW_DISPATCH && !dispatchedByBot( gitHubEvent ) ) ) {
 			return;
 		}
 
 		GHRepository repository = payload.getRepository();
 		String repoFullName = repository.getFullName();
-		String channel = resolveChannel( repositoryConfig, repository, workflowRun, runMetadata.getString( "path" ) );
+		String workflowPath = gitHubEvent.getParsedPayload().getJsonObject( "workflow_run" ).getString( "path" );
+		String channel = resolveChannel( repositoryConfig, repository, workflowRun, workflowPath );
 		String topic = resolveTopic( repositoryConfig );
 		String branch = resolveBranch( workflowRun, repository );
 		StringBuilder message = new StringBuilder(
