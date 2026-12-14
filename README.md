@@ -38,6 +38,7 @@ for every commit that has completed checks related to CI (GitHub Actions or Jenk
 The bot sends failed workflow runs to Zulip, excluding pushes, pull request events, and manual dispatches by human users.
 For publishing requests in `hibernate/.github`, the workflow includes the target repository in its run title.
 The bot sends the notification to that project's mapped channel, falling back to `hibernate-infra` when it cannot identify a mapped project.
+By default, `hibernate-orm`, `hibernate-models`, and `hibernate-accessor` share the `hibernate-orm-dev` channel.
 An explicitly configured Zulip channel takes precedence.
 
 ### License agreement check
