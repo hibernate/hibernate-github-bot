@@ -2,7 +2,6 @@ package org.hibernate.infra.bot;
 
 import java.io.IOException;
 import java.time.Instant;
-import java.util.Date;
 
 import jakarta.inject.Inject;
 
@@ -84,14 +83,14 @@ public class CheckConfigSyntax {
 		}
 		String sha = pullRequest.getHead().getSha();
 		GHCheckRun checkRun = repository.createCheckRun( CHECK_RUN_NAME, sha )
-				.withStartedAt( Date.from( Instant.now() ) )
+				.withStartedAt( Instant.now() )
 				.withStatus( GHCheckRun.Status.IN_PROGRESS )
 				.create();
 		try {
 			configFileProvider.fetchConfigFile( repository, sha,
 					CONFIG_FILE_NAME, ConfigFile.Source.CURRENT_REPOSITORY, RepositoryConfig.class );
 			repository.updateCheckRun( checkRun.getId() )
-					.withCompletedAt( Date.from( Instant.now() ) )
+					.withCompletedAt( Instant.now() )
 					.withStatus( GHCheckRun.Status.COMPLETED )
 					.withConclusion( GHCheckRun.Conclusion.SUCCESS )
 					.add( new GHCheckRunBuilder.Output(
@@ -101,7 +100,7 @@ public class CheckConfigSyntax {
 		catch (Exception e) {
 			Log.errorf( e, "Config file syntax check failed for %s", CONFIG_FILE_ABSOLUTE_PATH );
 			repository.updateCheckRun( checkRun.getId() )
-					.withCompletedAt( Date.from( Instant.now() ) )
+					.withCompletedAt( Instant.now() )
 					.withStatus( GHCheckRun.Status.COMPLETED )
 					.withConclusion( GHCheckRun.Conclusion.FAILURE )
 					.add( new GHCheckRunBuilder.Output(
