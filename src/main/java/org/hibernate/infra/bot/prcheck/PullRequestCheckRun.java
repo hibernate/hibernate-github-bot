@@ -2,7 +2,6 @@ package org.hibernate.infra.bot.prcheck;
 
 import java.io.IOException;
 import java.time.Instant;
-import java.util.Date;
 
 import org.jboss.logging.Logger;
 
@@ -18,7 +17,7 @@ public final class PullRequestCheckRun {
 		if ( !context.deploymentConfig.isDryRun() ) {
 			GHCheckRun checkRun = context.repository.createCheckRun(
 					check.name, context.pullRequest.getHead().getSha() )
-					.withStartedAt( Date.from( Instant.now() ) )
+					.withStartedAt( Instant.now() )
 					.withStatus( GHCheckRun.Status.IN_PROGRESS )
 					.create();
 			return new PullRequestCheckRun( context, check, checkRun.getId() );
@@ -48,7 +47,7 @@ public final class PullRequestCheckRun {
 		catch ( Exception e ) {
 			if ( !context.deploymentConfig.isDryRun() ) {
 				context.repository.updateCheckRun( id )
-						.withCompletedAt( Date.from( Instant.now() ) )
+						.withCompletedAt( Instant.now() )
 						.withStatus( GHCheckRun.Status.COMPLETED )
 						.withConclusion( GHCheckRun.Conclusion.FAILURE )
 						.add( new GHCheckRunBuilder.Output(
@@ -78,7 +77,7 @@ public final class PullRequestCheckRun {
 
 		if ( !context.deploymentConfig.isDryRun() ) {
 			context.repository.updateCheckRun( id )
-					.withCompletedAt( Date.from( Instant.now() ) )
+					.withCompletedAt( Instant.now() )
 					.withStatus( GHCheckRun.Status.COMPLETED )
 					.withConclusion( conclusion )
 					.add( new GHCheckRunBuilder.Output( output.title(), output.summary() ) )
