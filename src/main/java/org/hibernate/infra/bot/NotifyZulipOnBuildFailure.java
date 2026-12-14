@@ -35,6 +35,8 @@ public class NotifyZulipOnBuildFailure {
 	private static final Pattern PUBLISH_REQUEST_TITLE = Pattern.compile( "[^·]+ · hibernate/([^ /]+) · request [0-9]+" );
 	private static final Map<String, String> REPO_TO_CHANNEL = Map.of(
 			"hibernate-orm", "hibernate-orm-dev",
+			"hibernate-models", "hibernate-orm-dev",
+			"hibernate-accessor", "hibernate-orm-dev",
 			"hibernate-search", "hibernate-search-dev",
 			"hibernate-validator", "hibernate-validator-dev",
 			"hibernate-reactive", "hibernate-reactive-dev"
